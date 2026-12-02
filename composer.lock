@@ -44,7 +44,8 @@
             "support": {
                 "source": "https://github.com/xPaw/PHP-Minecraft-Query/tree/5.0.0"
             },
-            "time": "2024-10-17T18:12:11+00:00"
+            "time": "2024-10-17T18:12:11+00:00",
+            "published-time": "2024-10-18T10:18:20+00:00"
         },
         {
             "name": "xpaw/php-source-query-class",
@@ -94,7 +95,8 @@
             "support": {
                 "source": "https://github.com/xPaw/PHP-Source-Query/tree/5.0.0"
             },
-            "time": "2025-09-28T16:54:22+00:00"
+            "time": "2025-09-28T16:54:22+00:00",
+            "published-time": "2025-09-28T17:00:28+00:00"
         }
     ],
     "packages-dev": [],
@@ -105,5 +107,5 @@
     "prefer-lowest": false,
     "platform": {},
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
