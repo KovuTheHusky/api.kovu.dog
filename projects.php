@@ -275,30 +275,30 @@ foreach ($json->contributions as $key => $repo) {
 
             if (
                 @get_headers(
-                    "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/images/projects/icons/{$slug}.svg",
+                    "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/assets/images/projects/icons/{$slug}.svg",
                 )[0] == "HTTP/1.1 200 OK"
             ) {
-                $project->icon = "/images/projects/icons/{$slug}.svg";
+                $project->icon = "/assets/images/projects/icons/{$slug}.svg";
             } elseif (
                 @get_headers(
-                    "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/images/projects/icons/{$slug}.webp",
+                    "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/assets/images/projects/icons/{$slug}.webp",
                 )[0] == "HTTP/1.1 200 OK"
             ) {
-                $project->icon = "/images/projects/icons/{$slug}.webp";
+                $project->icon = "/assets/images/projects/icons/{$slug}.webp";
             }
 
             if (
                 @get_headers(
-                    "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/videos/projects/previews/{$slug}.mp4",
+                    "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/assets/videos/projects/previews/{$slug}.mp4",
                 )[0] == "HTTP/1.1 200 OK"
             ) {
-                $project->preview_video = "/videos/projects/previews/{$slug}.mp4";
+                $project->preview_video = "/assets/videos/projects/previews/{$slug}.mp4";
             } elseif (
                 @get_headers(
-                    "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/images/projects/previews/{$slug}.webp",
+                    "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/assets/images/projects/previews/{$slug}.webp",
                 )[0] == "HTTP/1.1 200 OK"
             ) {
-                $project->preview_image = "/images/projects/previews/{$slug}.webp";
+                $project->preview_image = "/assets/images/projects/previews/{$slug}.webp";
             }
 
             $readme_url = "https://raw.githubusercontent.com/{$repo}/{$default_branch}/README.md";
