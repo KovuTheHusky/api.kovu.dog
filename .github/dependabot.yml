@@ -6,3 +6,9 @@ updates:
       interval: "daily"
     assignees:
       - "kovuthehusky"
+  - package-ecosystem: "composer"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    assignees:
+      - "kovuthehusky"
