@@ -83,9 +83,11 @@ while (true) {
                         $server_output !== false
                             ? json_decode($server_output)
                             : null;
-                    $json->Info["MapImage"] =
-                        $ws->response->publishedfiledetails[0]->preview_url ??
-                        "";
+                    $wsDetails = $ws->response->publishedfiledetails[0] ?? null;
+                    if (!empty($wsDetails->title)) {
+                        $json->Info["Map"] = $wsDetails->title;
+                    }
+                    $json->Info["MapImage"] = $wsDetails->preview_url ?? "";
                 }
             } else {
                 $clean_map = preg_replace("/^(?:de|cs|ar)_/", "", $map);
@@ -96,6 +98,7 @@ while (true) {
                     $clean_map = ucfirst($clean_map);
                 }
 
+                $json->Info["Map"] = $clean_map;
                 $json->Info["MapImage"] =
                     "https://raw.githubusercontent.com/thecs2cup-sys/cs2-maps-images/main/" .
                     rawurlencode($clean_map) .
