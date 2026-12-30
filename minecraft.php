@@ -6,12 +6,16 @@ if (php_sapi_name() != "cli") {
 
 declare(ticks=1);
 
+$txtFile = __DIR__ . "/minecraft.txt";
+$jsonFile = __DIR__ . "/minecraft.json";
+
 function shutdown()
 {
-    if (file_exists("minecraft.txt")) {
-        unlink("minecraft.txt");
+    global $txtFile, $jsonFile;
+    if (file_exists($txtFile)) {
+        unlink($txtFile);
     }
-    file_put_contents("minecraft.json", "", LOCK_EX);
+    file_put_contents($jsonFile, "", LOCK_EX);
     exit();
 }
 
@@ -22,23 +26,38 @@ pcntl_signal(SIGTERM, "shutdown");
 date_default_timezone_set("UTC");
 error_reporting(E_ALL);
 ini_set("log_errors", 1);
-ini_set("error_log", "minecraft.log");
+ini_set("error_log", __DIR__ . "/minecraft.log");
 
 use xPaw\MinecraftQuery;
-use xPaw\MinecraftQueryException;
 use xPaw\SourceQuery\SourceQuery;
 
 require __DIR__ . "/configuration.php";
 require __DIR__ . "/vendor/autoload.php";
 
-if (file_exists("minecraft.json") && filesize("minecraft.json") > 0) {
-    $json = json_decode(file_get_contents("minecraft.json"));
-} else {
-    $json = new stdClass();
-    $json->Info = new stdClass();
-    $json->Players = [];
-    $json->Tickrate = array_fill(0, 60, 20.0);
-    $json->Ticktime = array_fill(0, 60, 0.0);
+function createDefaultState(): stdClass
+{
+    $state = new stdClass();
+    $state->Info = new stdClass();
+    $state->Players = [];
+    $state->Tickrate = array_fill(0, 60, 20.0);
+    $state->Ticktime = array_fill(0, 60, 0.0);
+    return $state;
+}
+
+$json = null;
+if (file_exists($jsonFile) && filesize($jsonFile) > 0) {
+    $decoded = json_decode(file_get_contents($jsonFile));
+    if (
+        is_object($decoded) &&
+        isset($decoded->Tickrate, $decoded->Ticktime) &&
+        is_array($decoded->Tickrate) &&
+        is_array($decoded->Ticktime)
+    ) {
+        $json = $decoded;
+    }
+}
+if (!$json) {
+    $json = createDefaultState();
 }
 
 while (true) {
@@ -66,15 +85,29 @@ while (true) {
 
             $timeOutput = $rcon->Rcon("time query time");
             $cleanTimeStr = preg_replace(
-                '/\xA7[0-9A-FK-OR]/i',
+                "/\x{00A7}[0-9A-FK-OR]/iu",
                 "",
                 $timeOutput,
             );
-            $totalTicks = (int) preg_replace("/[^0-9]/", "", $cleanTimeStr);
-            $cleanDay = (int) floor($totalTicks / 24000);
-            $cleanTime = $totalTicks % 24000;
-            $json->Day = $cleanDay + 1;
-            $json->Time = $cleanTime;
+            if (preg_match("/\d+/", $cleanTimeStr, $timeMatch)) {
+                $totalTicks = (int) $timeMatch[0];
+                $cleanDay = (int) floor($totalTicks / 24000);
+                $cleanTime = $totalTicks % 24000;
+                $json->Day = $cleanDay + 1;
+                $json->Time = $cleanTime;
+
+                $moonPhases = [
+                    "full_moon",
+                    "waning_gibbous",
+                    "last_quarter",
+                    "waning_crescent",
+                    "new_moon",
+                    "waxing_crescent",
+                    "first_quarter",
+                    "waxing_gibbous",
+                ];
+                $json->Moon = $moonPhases[$cleanDay % 8];
+            }
 
             $rainingRaw = $rcon->Rcon(
                 'execute if predicate [{"condition":"minecraft:weather_check","raining":true}]',
@@ -92,25 +125,13 @@ while (true) {
                     ? "rain"
                     : "clear");
 
-            $moonPhases = [
-                "full_moon",
-                "waning_gibbous",
-                "last_quarter",
-                "waning_crescent",
-                "new_moon",
-                "waxing_crescent",
-                "first_quarter",
-                "waxing_gibbous",
-            ];
-            $json->Moon = $moonPhases[$cleanDay % 8];
-
             $msptOutput = $rcon->Rcon("mspt");
-            $msptLines = explode(PHP_EOL, $msptOutput);
+            $msptLines = preg_split("/\R/", $msptOutput);
             $msptTargetLine = isset($msptLines[1])
                 ? $msptLines[1]
                 : $msptLines[0];
             $msptClean = preg_replace(
-                '/\xA7[0-9A-FK-OR]/i',
+                "/\x{00A7}[0-9A-FK-OR]/iu",
                 "",
                 $msptTargetLine,
             );
@@ -124,7 +145,7 @@ while (true) {
             );
 
             $tpsRaw = $rcon->Rcon("tps");
-            $tpsClean = preg_replace('/\xA7[0-9A-FK-OR]/i', "", $tpsRaw);
+            $tpsClean = preg_replace("/\x{00A7}[0-9A-FK-OR]/iu", "", $tpsRaw);
             $tpsMatch = explode(": ", $tpsClean);
             if (isset($tpsMatch[1])) {
                 $tpsValues = explode(", ", $tpsMatch[1]);
@@ -136,14 +157,15 @@ while (true) {
 
             $json->Updated = time();
 
-            file_put_contents("minecraft.txt", 1, LOCK_EX);
-            file_put_contents("minecraft.json", json_encode($json), LOCK_EX);
+            file_put_contents($txtFile, 1, LOCK_EX);
+            file_put_contents($jsonFile, json_encode($json), LOCK_EX);
         }
     } catch (Throwable $e) {
-        if (file_exists("minecraft.txt")) {
-            unlink("minecraft.txt");
+        $rcon->Disconnect();
+        if (file_exists($txtFile)) {
+            unlink($txtFile);
         }
-        file_put_contents("minecraft.json", "", LOCK_EX);
+        file_put_contents($jsonFile, "", LOCK_EX);
 
         error_log($e->getMessage());
 

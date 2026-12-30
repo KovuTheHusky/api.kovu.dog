@@ -7,7 +7,7 @@ if (php_sapi_name() != "cli") {
 date_default_timezone_set("UTC");
 error_reporting(E_ALL);
 ini_set("log_errors", 1);
-ini_set("error_log", "places.log");
+ini_set("error_log", __DIR__ . "/places.log");
 
 require __DIR__ . "/configuration.php";
 
@@ -21,20 +21,17 @@ require __DIR__ . "/configuration.php";
 function progressBar($done, $total, $width = 50)
 {
     if ($total == 0) {
-        return; // Avoid division by zero
+        return;
     }
 
-    $percentage = $done / $total;
-    $bar = floor($percentage * $width);
+    $percentage = min(1, $done / $total);
+    $bar = (int) floor($percentage * $width);
 
-    // Build the progress bar string
     $statusBar = "\r[";
     $statusBar .= str_repeat("=", $bar);
     if ($bar < $width) {
         $statusBar .= ">";
         $statusBar .= str_repeat(" ", $width - $bar - 1);
-    } else {
-        $statusBar .= "=";
     }
 
     $disp = number_format($percentage * 100, 0);
@@ -61,37 +58,19 @@ $sequentialErrors = 0;
 $totalErrors = 0;
 $totalCheckins = 0;
 
-// $baseMarker = imagecreatefrompng('marker.png');
-// imagepalettetotruecolor($baseMarker);
-// imagealphablending($baseMarker, true);
-// imagesavealpha($baseMarker, true);
-
 $loop = 0;
 echo "Fetching check-in data..." . PHP_EOL;
 
-do {
-    $res = json_decode(
-        file_get_contents(
-            "https://api.foursquare.com/v2/users/self/checkins?oauth_token=" .
-                FOURSQUARE_SECRET .
-                "&v=20200303&limit=250&offset=" .
-                $offset,
-        ),
+while (true) {
+    $raw = @file_get_contents(
+        "https://api.foursquare.com/v2/users/self/checkins?oauth_token=" .
+            FOURSQUARE_SECRET .
+            "&v=20200303&limit=250&offset=" .
+            $offset,
     );
+    $res = $raw !== false ? json_decode($raw) : null;
 
-    if ($loop === 0 && isset($res->response->checkins->count)) {
-        $totalCheckins = $res->response->checkins->count;
-    }
-
-    if (isset($res->response->checkins->items)) {
-        $currentFetched = min(
-            $offset + count($res->response->checkins->items),
-            $totalCheckins,
-        );
-        progressBar($currentFetched, $totalCheckins);
-    }
-
-    if ($res->meta->code != 200) {
+    if (!isset($res->meta->code) || $res->meta->code != 200) {
         ++$sequentialErrors;
         ++$totalErrors;
         if ($sequentialErrors < 10 && $totalErrors < 100) {
@@ -101,17 +80,42 @@ do {
             echo PHP_EOL .
                 "Exiting due to too many consecutive errors." .
                 PHP_EOL;
-            exit();
+            exit(1);
         }
-    } else {
-        $sequentialErrors = 0;
     }
 
-    if (!isset($res->response->checkins->items)) {
+    $sequentialErrors = 0;
+
+    if ($loop === 0 && isset($res->response->checkins->count)) {
+        $totalCheckins = $res->response->checkins->count;
+    }
+
+    if (
+        !isset($res->response->checkins->items) ||
+        !is_array($res->response->checkins->items)
+    ) {
         break;
     }
 
-    foreach ($res->response->checkins->items as $item) {
+    $items = $res->response->checkins->items;
+
+    $currentFetched = min($offset + count($items), $totalCheckins);
+    progressBar($currentFetched, $totalCheckins);
+
+    if (count($items) === 0) {
+        break;
+    }
+
+    foreach ($items as $item) {
+        if (
+            !isset(
+                $item->venue->id,
+                $item->venue->location->lng,
+                $item->venue->location->lat,
+            )
+        ) {
+            continue;
+        }
         if (in_array($item->venue->id, $unique)) {
             continue;
         }
@@ -119,7 +123,6 @@ do {
         $icon = "default";
         if (isset($item->venue->categories[0]->icon)) {
             $iconPrefix = $item->venue->categories[0]->icon->prefix;
-            // Use str_starts_with for safety
             if (
                 str_starts_with(
                     $iconPrefix,
@@ -131,7 +134,6 @@ do {
                     strlen("https://ss3.4sqi.net/img/categories_v2/"),
                 );
                 $iconName = str_replace("/", "-", $iconName);
-                // Use rtrim to remove any and all trailing underscores or hyphens
                 $iconName = rtrim($iconName, "_");
                 $icon = rtrim($iconName, "-");
             }
@@ -150,7 +152,7 @@ do {
             ],
             "properties" => [
                 "id" => $item->venue->id,
-                "name" => $item->venue->name,
+                "name" => $item->venue->name ?? "",
                 "icon" => $icon,
                 "address" => $item->venue->location->formattedAddress,
             ],
@@ -171,22 +173,10 @@ do {
 
     $offset += 250;
     $loop++;
-} while (count($res->response->checkins->items) > 0);
+}
 
 echo PHP_EOL;
 
 echo "Processing complete. Saving files..." . PHP_EOL;
 
-// $bounds = array(
-//     array(
-//         $minlng - ($maxlng - $minlng) * 0.05,
-//         $minlat - ($maxlat - $minlat) * 0.05
-//     ),
-//     array(
-//         $maxlng + ($maxlng - $minlng) * 0.05,
-//         $maxlat + ($maxlat - $minlat) * 0.05
-//     )
-// );
-
-file_put_contents("places.geojson", json_encode($geojson));
-// file_put_contents('places.js', 'var bounds = ' . json_encode($bounds) . ';');
+file_put_contents(__DIR__ . "/places.geojson", json_encode($geojson), LOCK_EX);

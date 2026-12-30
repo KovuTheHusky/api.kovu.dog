@@ -7,11 +7,40 @@ if (php_sapi_name() != "cli") {
 date_default_timezone_set("UTC");
 error_reporting(E_ALL);
 ini_set("log_errors", 1);
-ini_set("error_log", "projects.log");
+ini_set("error_log", __DIR__ . "/projects.log");
 
 require __DIR__ . "/configuration.php";
 
-$json = json_decode(file_get_contents("projects.json"));
+$projectsFile = __DIR__ . "/projects.json";
+$json = null;
+if (file_exists($projectsFile) && filesize($projectsFile) > 0) {
+    $decoded = json_decode((string) file_get_contents($projectsFile));
+    if (is_object($decoded)) {
+        $json = $decoded;
+    }
+}
+if (!$json) {
+    $json = new stdClass();
+}
+if (!isset($json->since)) {
+    $json->since = null;
+}
+if (!isset($json->contributions) || !is_array($json->contributions)) {
+    $json->contributions = [];
+}
+
+function remoteAssetExists(string $url): bool
+{
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_NOBODY, true);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+    curl_setopt($ch, CURLOPT_USERAGENT, "PHP");
+    curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    return $httpCode === 200;
+}
 
 $since = $json->since;
 $today = date("Y-m-d");
@@ -53,7 +82,6 @@ if ($since != $today) {
 
         $response_gql = curl_exec($ch_gql);
         $http_code_gql = curl_getinfo($ch_gql, CURLINFO_HTTP_CODE);
-        curl_close($ch_gql);
 
         if ($response_gql && $http_code_gql == 200) {
             $data = json_decode($response_gql, true);
@@ -109,7 +137,6 @@ if ($since != $today) {
 
         $repos_response = curl_exec($ch_repos);
         $http_code_repos = curl_getinfo($ch_repos, CURLINFO_HTTP_CODE);
-        curl_close($ch_repos);
 
         if ($repos_response && $http_code_repos == 200) {
             $repos_data = json_decode($repos_response);
@@ -170,7 +197,6 @@ if ($response) {
         }
     }
 }
-curl_close($ch);
 
 $json->owned = new stdClass();
 $json->forked = new stdClass();
@@ -213,7 +239,6 @@ foreach ($json->contributions as $key => $repo) {
 
     $response = curl_exec($ch);
     $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
 
     if ($response && $http_code == 200) {
         $response_obj = json_decode($response);
@@ -255,7 +280,6 @@ foreach ($json->contributions as $key => $repo) {
                 curl_setopt($ch2, CURLOPT_RETURNTRANSFER, true);
                 $response2 = curl_exec($ch2);
                 $http_code2 = curl_getinfo($ch2, CURLINFO_HTTP_CODE);
-                curl_close($ch2);
 
                 if ($response2 && $http_code2 == 200) {
                     $homepage =
@@ -274,29 +298,29 @@ foreach ($json->contributions as $key => $repo) {
             $slug = preg_replace("/[^a-z0-9]/", "", strtolower($name));
 
             if (
-                @get_headers(
+                remoteAssetExists(
                     "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/assets/images/projects/icons/{$slug}.svg",
-                )[0] == "HTTP/1.1 200 OK"
+                )
             ) {
                 $project->icon = "/assets/images/projects/icons/{$slug}.svg";
             } elseif (
-                @get_headers(
+                remoteAssetExists(
                     "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/assets/images/projects/icons/{$slug}.webp",
-                )[0] == "HTTP/1.1 200 OK"
+                )
             ) {
                 $project->icon = "/assets/images/projects/icons/{$slug}.webp";
             }
 
             if (
-                @get_headers(
+                remoteAssetExists(
                     "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/assets/videos/projects/previews/{$slug}.mp4",
-                )[0] == "HTTP/1.1 200 OK"
+                )
             ) {
                 $project->preview_video = "/assets/videos/projects/previews/{$slug}.mp4";
             } elseif (
-                @get_headers(
+                remoteAssetExists(
                     "https://raw.githubusercontent.com/KovuTheHusky/kovu.dog/master/assets/images/projects/previews/{$slug}.webp",
-                )[0] == "HTTP/1.1 200 OK"
+                )
             ) {
                 $project->preview_image = "/assets/images/projects/previews/{$slug}.webp";
             }
@@ -376,6 +400,7 @@ if ($cli_success) {
 $json->contributions = array_values($json->contributions);
 
 file_put_contents(
-    "projects.json",
+    $projectsFile,
     json_encode($json, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+    LOCK_EX,
 );

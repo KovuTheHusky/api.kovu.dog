@@ -3,7 +3,8 @@ header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type");
 header("Content-Type: application/json");
 
-if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
+$method = $_SERVER["REQUEST_METHOD"] ?? "";
+if ($method === "OPTIONS") {
     http_response_code(200);
     exit();
 }
@@ -11,6 +12,8 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 $dbFile = __DIR__ . "/nyan.sqlite";
 $pdo = new PDO("sqlite:" . $dbFile);
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$pdo->exec("PRAGMA busy_timeout = 5000;");
+$pdo->exec("PRAGMA journal_mode = WAL;");
 
 $pdo->exec("
     CREATE TABLE IF NOT EXISTS statistics (
@@ -42,14 +45,9 @@ if (!in_array("last_seen", $colNames)) {
     $pdo->exec("ALTER TABLE users ADD COLUMN last_seen INTEGER DEFAULT 0");
 }
 
-$stmt = $pdo->query("SELECT COUNT(*) FROM statistics");
-if ($stmt->fetchColumn() == 0) {
-    $pdo->exec(
-        "INSERT INTO statistics (id, best_time, total_time, wiggles, spins) VALUES (1, 0, 0, 0, 0)",
-    );
-}
-
-$method = $_SERVER["REQUEST_METHOD"];
+$pdo->exec(
+    "INSERT OR IGNORE INTO statistics (id, best_time, total_time, wiggles, spins) VALUES (1, 0, 0, 0, 0)",
+);
 
 if ($method === "GET") {
     if (isset($_GET["dump"])) {
@@ -68,9 +66,10 @@ if ($method === "GET") {
         exit();
     }
 
-    $username = isset($_GET["username"])
-        ? strtolower(trim($_GET["username"]))
-        : "";
+    $username =
+        isset($_GET["username"]) && is_string($_GET["username"])
+            ? strtolower(trim($_GET["username"]))
+            : "";
 
     $globalStmt = $pdo->query(
         "SELECT best_time, total_time, wiggles, spins FROM statistics WHERE id = 1",
@@ -116,19 +115,29 @@ if ($method === "GET") {
 if ($method === "POST") {
     $input = json_decode(file_get_contents("php://input"), true);
 
-    $username = isset($input["username"])
-        ? strtolower(trim($input["username"]))
-        : "";
-    $sessionBest = isset($input["best"]) ? (float) $input["best"] : 0;
+    if (!is_array($input)) {
+        http_response_code(400);
+        echo json_encode(["error" => "Invalid JSON payload"]);
+        exit();
+    }
 
-    $addedTime = isset($input["addedTime"]) ? (float) $input["addedTime"] : 0;
+    $username =
+        isset($input["username"]) && is_string($input["username"])
+            ? strtolower(trim($input["username"]))
+            : "";
+    $sessionBest = isset($input["best"]) ? (float) $input["best"] : 0.0;
+
+    $addedTime = isset($input["addedTime"]) ? (float) $input["addedTime"] : 0.0;
     $addedWiggles = isset($input["addedWiggles"])
         ? (int) $input["addedWiggles"]
         : 0;
     $addedSpins = isset($input["addedSpins"]) ? (int) $input["addedSpins"] : 0;
 
-    if ($addedTime < 0) {
-        $addedTime = 0;
+    if (!is_finite($sessionBest) || $sessionBest < 0) {
+        $sessionBest = 0.0;
+    }
+    if (!is_finite($addedTime) || $addedTime < 0) {
+        $addedTime = 0.0;
     }
     if ($addedWiggles < 0) {
         $addedWiggles = 0;
