@@ -65,8 +65,12 @@ while (true) {
             $json->Players = $players ? $players : [];
 
             $timeOutput = $rcon->Rcon("time query time");
-            $cleanTimeStr = preg_replace('/\xA7[0-9A-FK-OR]/i', '', $timeOutput);
-            $totalTicks = (int) preg_replace('/[^0-9]/', '', $cleanTimeStr);
+            $cleanTimeStr = preg_replace(
+                '/\xA7[0-9A-FK-OR]/i',
+                "",
+                $timeOutput,
+            );
+            $totalTicks = (int) preg_replace("/[^0-9]/", "", $cleanTimeStr);
             $cleanDay = (int) floor($totalTicks / 24000);
             $cleanTime = $totalTicks % 24000;
             $json->Day = $cleanDay + 1;

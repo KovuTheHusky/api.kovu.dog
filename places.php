@@ -1,15 +1,15 @@
 <?php
 
-if (php_sapi_name() != 'cli') {
-    exit;
+if (php_sapi_name() != "cli") {
+    exit();
 }
 
-date_default_timezone_set('UTC');
+date_default_timezone_set("UTC");
 error_reporting(E_ALL);
-ini_set('log_errors', 1);
-ini_set('error_log', 'places.log');
+ini_set("log_errors", 1);
+ini_set("error_log", "places.log");
 
-require __DIR__ . '/configuration.php';
+require __DIR__ . "/configuration.php";
 
 /**
  * Renders a progress bar in the command line.
@@ -24,7 +24,7 @@ function progressBar($done, $total, $width = 50)
         return; // Avoid division by zero
     }
 
-    $percentage = ($done / $total);
+    $percentage = $done / $total;
     $bar = floor($percentage * $width);
 
     // Build the progress bar string
@@ -45,19 +45,18 @@ function progressBar($done, $total, $width = 50)
     flush();
 }
 
-
 $maxlng = -180;
 $maxlat = -90;
 $minlng = 180;
 $minlat = 90;
 
-$geojson = array(
-    'type' => 'FeatureCollection',
-    'features' => array()
-);
+$geojson = [
+    "type" => "FeatureCollection",
+    "features" => [],
+];
 
 $offset = 0;
-$unique = array();
+$unique = [];
 $sequentialErrors = 0;
 $totalErrors = 0;
 $totalCheckins = 0;
@@ -71,15 +70,24 @@ $loop = 0;
 echo "Fetching check-in data..." . PHP_EOL;
 
 do {
-
-    $res = json_decode(file_get_contents('https://api.foursquare.com/v2/users/self/checkins?oauth_token=' . FOURSQUARE_SECRET . '&v=20200303&limit=250&offset=' . $offset));
+    $res = json_decode(
+        file_get_contents(
+            "https://api.foursquare.com/v2/users/self/checkins?oauth_token=" .
+                FOURSQUARE_SECRET .
+                "&v=20200303&limit=250&offset=" .
+                $offset,
+        ),
+    );
 
     if ($loop === 0 && isset($res->response->checkins->count)) {
         $totalCheckins = $res->response->checkins->count;
     }
 
     if (isset($res->response->checkins->items)) {
-        $currentFetched = min($offset + count($res->response->checkins->items), $totalCheckins);
+        $currentFetched = min(
+            $offset + count($res->response->checkins->items),
+            $totalCheckins,
+        );
         progressBar($currentFetched, $totalCheckins);
     }
 
@@ -90,8 +98,10 @@ do {
             sleep(1);
             continue;
         } else {
-            echo PHP_EOL . "Exiting due to too many consecutive errors." . PHP_EOL;
-            exit;
+            echo PHP_EOL .
+                "Exiting due to too many consecutive errors." .
+                PHP_EOL;
+            exit();
         }
     } else {
         $sequentialErrors = 0;
@@ -106,37 +116,45 @@ do {
             continue;
         }
         $unique[] = $item->venue->id;
-        $icon = 'default';
+        $icon = "default";
         if (isset($item->venue->categories[0]->icon)) {
             $iconPrefix = $item->venue->categories[0]->icon->prefix;
             // Use str_starts_with for safety
-            if (str_starts_with($iconPrefix, 'https://ss3.4sqi.net/img/categories_v2/')) {
-                $iconName = substr($iconPrefix, strlen('https://ss3.4sqi.net/img/categories_v2/'));
-                $iconName = str_replace('/', '-', $iconName);
+            if (
+                str_starts_with(
+                    $iconPrefix,
+                    "https://ss3.4sqi.net/img/categories_v2/",
+                )
+            ) {
+                $iconName = substr(
+                    $iconPrefix,
+                    strlen("https://ss3.4sqi.net/img/categories_v2/"),
+                );
+                $iconName = str_replace("/", "-", $iconName);
                 // Use rtrim to remove any and all trailing underscores or hyphens
-                $iconName = rtrim($iconName, '_');
-                $icon = rtrim($iconName, '-');
+                $iconName = rtrim($iconName, "_");
+                $icon = rtrim($iconName, "-");
             }
         }
         if (!isset($item->venue->location->formattedAddress)) {
-            $item->venue->location->formattedAddress = '';
+            $item->venue->location->formattedAddress = "";
         }
-        $geojson['features'][] = array(
-            'type' => 'Feature',
-            'geometry' => array(
-                'type' => 'Point',
-                'coordinates' => array(
+        $geojson["features"][] = [
+            "type" => "Feature",
+            "geometry" => [
+                "type" => "Point",
+                "coordinates" => [
                     $item->venue->location->lng,
-                    $item->venue->location->lat
-                )
-            ),
-            'properties' => array(
-                'id' => $item->venue->id,
-                'name' => $item->venue->name,
-                'icon' => $icon,
-                'address' => $item->venue->location->formattedAddress
-            )
-        );
+                    $item->venue->location->lat,
+                ],
+            ],
+            "properties" => [
+                "id" => $item->venue->id,
+                "name" => $item->venue->name,
+                "icon" => $icon,
+                "address" => $item->venue->location->formattedAddress,
+            ],
+        ];
         if ($item->venue->location->lng > $maxlng) {
             $maxlng = $item->venue->location->lng;
         }
@@ -170,5 +188,5 @@ echo "Processing complete. Saving files..." . PHP_EOL;
 //     )
 // );
 
-file_put_contents('places.geojson', json_encode($geojson));
+file_put_contents("places.geojson", json_encode($geojson));
 // file_put_contents('places.js', 'var bounds = ' . json_encode($bounds) . ';');
