@@ -28,6 +28,11 @@ require __DIR__ . "/vendor/autoload.php";
 
 $jsonFile = __DIR__ . "/counter-strike.json";
 
+const CS2_MAPS_BASE_URL = "https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/";
+const CS2_MAPS_MANIFEST_URL = CS2_MAPS_BASE_URL . "data/available.json";
+const CS2_MAPS_REFRESH_TTL = 86400;
+const CS2_MAPS_RETRY_TTL = 3600;
+
 function createDefaultState(): stdClass
 {
     $state = new stdClass();
@@ -35,6 +40,100 @@ function createDefaultState(): stdClass
     $state->Players = [];
     return $state;
 }
+
+function fetchCs2MapsManifest(): ?array
+{
+    $ch = curl_init(CS2_MAPS_MANIFEST_URL);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+    curl_setopt($ch, CURLOPT_USERAGENT, "PHP");
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+    if ($response !== false && $httpCode === 200) {
+        $decoded = json_decode($response, true);
+        if (isset($decoded["maps"]) && is_array($decoded["maps"])) {
+            return $decoded["maps"];
+        }
+    }
+
+    error_log("Failed to fetch CS2 maps manifest (HTTP $httpCode)");
+    return null;
+}
+
+function resolveMapAssetUrl(string $path): string
+{
+    if (preg_match("#^https?://#i", $path)) {
+        return $path;
+    }
+
+    return CS2_MAPS_BASE_URL . ltrim($path, "/");
+}
+
+function selectMapThumbnail(array $thumbPaths, string $map): ?string
+{
+    $firstValid = null;
+    $lowestCleanNum = null;
+    $lowestCleanPath = null;
+    $lowestOtherNum = null;
+    $lowestOtherPath = null;
+
+    foreach ($thumbPaths as $path) {
+        if (!is_string($path) || $path === "") {
+            continue;
+        }
+        if ($firstValid === null) {
+            $firstValid = $path;
+        }
+
+        $filename = basename((string) parse_url($path, PHP_URL_PATH));
+        if ($map !== "" && stripos($filename, $map) === 0) {
+            $suffix = substr($filename, strlen($map));
+            if (preg_match("/^(?:_[a-z]+)?\.[^.]+$/i", $suffix)) {
+                return resolveMapAssetUrl($path);
+            }
+            if (
+                preg_match("/^_(\d+)(?:_[a-z]+)?\.[^.]+$/i", $suffix, $matches)
+            ) {
+                $num = (int) $matches[1];
+                if ($lowestCleanNum === null || $num < $lowestCleanNum) {
+                    $lowestCleanNum = $num;
+                    $lowestCleanPath = $path;
+                }
+                continue;
+            }
+            if (preg_match("/^_(\d+)(?:_|\.)/", $suffix, $matches)) {
+                $num = (int) $matches[1];
+                if ($lowestOtherNum === null || $num < $lowestOtherNum) {
+                    $lowestOtherNum = $num;
+                    $lowestOtherPath = $path;
+                }
+            }
+        } elseif (
+            preg_match("/_(\d+)(?:_[a-z]+)?\.[^.]+$/i", $filename, $matches)
+        ) {
+            $num = (int) $matches[1];
+            if ($lowestOtherNum === null || $num < $lowestOtherNum) {
+                $lowestOtherNum = $num;
+                $lowestOtherPath = $path;
+            }
+        }
+    }
+
+    if ($lowestCleanPath !== null) {
+        return resolveMapAssetUrl($lowestCleanPath);
+    }
+
+    if ($lowestOtherPath !== null) {
+        return resolveMapAssetUrl($lowestOtherPath);
+    }
+
+    return $firstValid !== null ? resolveMapAssetUrl($firstValid) : null;
+}
+
+$mapsManifest = [];
+$mapsManifestFetchedAt = 0;
 
 $json = null;
 if (file_exists($jsonFile) && filesize($jsonFile) > 0) {
@@ -84,12 +183,28 @@ while (true) {
                             ? json_decode($server_output)
                             : null;
                     $wsDetails = $ws->response->publishedfiledetails[0] ?? null;
-                    if (!empty($wsDetails->title)) {
-                        $json->Info["Map"] = $wsDetails->title;
-                    }
+                    $json->Info["MapName"] = !empty($wsDetails->title)
+                        ? $wsDetails->title
+                        : $map;
                     $json->Info["MapImage"] = $wsDetails->preview_url ?? "";
                 }
             } else {
+                $now = time();
+                $needsRefresh =
+                    $mapsManifestFetchedAt === 0 ||
+                    $now - $mapsManifestFetchedAt >= CS2_MAPS_REFRESH_TTL ||
+                    (!isset($mapsManifest[$map]) &&
+                        $now - $mapsManifestFetchedAt >= CS2_MAPS_RETRY_TTL);
+                if ($needsRefresh) {
+                    $fetched = fetchCs2MapsManifest();
+                    if ($fetched !== null) {
+                        $mapsManifest = $fetched;
+                    }
+                    $mapsManifestFetchedAt = $now;
+                }
+
+                $mapInfo = $mapsManifest[$map] ?? null;
+
                 $clean_map = preg_replace("/^(?:de|cs|ar)_/", "", $map);
 
                 if ($clean_map === "dust2") {
@@ -98,11 +213,23 @@ while (true) {
                     $clean_map = ucwords(str_replace("_", " ", $clean_map));
                 }
 
-                $json->Info["Map"] = $clean_map;
+                $json->Info["MapName"] =
+                    is_array($mapInfo) && !empty($mapInfo["display_name"])
+                        ? $mapInfo["display_name"]
+                        : $clean_map;
+
+                $thumbUrl =
+                    is_array($mapInfo) &&
+                    isset($mapInfo["thumb_paths"]) &&
+                    is_array($mapInfo["thumb_paths"])
+                        ? selectMapThumbnail($mapInfo["thumb_paths"], $map)
+                        : null;
+
                 $json->Info["MapImage"] =
+                    $thumbUrl ??
                     "https://raw.githubusercontent.com/thecs2cup-sys/cs2-maps-images/main/" .
-                    rawurlencode($clean_map) .
-                    ".webp";
+                        rawurlencode($clean_map) .
+                        ".webp";
             }
             $status = $query->Rcon("status");
 
