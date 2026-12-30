@@ -152,8 +152,14 @@ dist
 # End of https://www.toptal.com/developers/gitignore/api/composer,node
 
 *.geojson
+*.json
 *.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
 *.txt
 configuration.php
-minecraft.json
-terraria.json
+
+!composer.json
+!package.json
+!bun-lock.json
