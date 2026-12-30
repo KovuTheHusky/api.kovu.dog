@@ -95,7 +95,7 @@ while (true) {
                 if ($clean_map === "dust2") {
                     $clean_map = "Dust 2";
                 } else {
-                    $clean_map = ucfirst($clean_map);
+                    $clean_map = ucwords(str_replace("_", " ", $clean_map));
                 }
 
                 $json->Info["Map"] = $clean_map;
