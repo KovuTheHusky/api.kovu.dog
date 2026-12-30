@@ -5,17 +5,17 @@
     "": {
       "devDependencies": {
         "@prettier/plugin-php": "^0.26.0",
-        "prettier": "^3.10.1",
+        "prettier": "^3.10.3",
       },
     },
   },
   "packages": {
     "@prettier/plugin-php": ["@prettier/plugin-php@0.26.0", "", { "dependencies": { "linguist-languages": "^9.4.0", "php-parser": "^3.7.0" }, "peerDependencies": { "prettier": "^3.0.0" } }, "sha512-qaKv27XSAPSnEpieY+H6Ktgzn7bQIjPKYmVWDVY4pJwnm7E1RC0whzMYHidWlfyyZK3qpnY7HPnjmecTnNC/uA=="],
 
-    "linguist-languages": ["linguist-languages@9.5.0", "", {}, "sha512-Wtg9O6iHNBYFJQVtPNwWCaWkNEqZqiCGI4gSkeH8TqvgZUyb1IUWmFSa9Z9UhT392/aX6Peoa91bH9sDah1ZVw=="],
+    "linguist-languages": ["linguist-languages@9.6.0", "", {}, "sha512-qkBFz3jHyJdgmBlHP+lGlj1sKCMtWw70Wtt3adRYMJ65/CU1Li/8A2P/pPT0Uh1tBqhZXgdS/FdyWnqZ0zl37A=="],
 
     "php-parser": ["php-parser@3.7.0", "", {}, "sha512-JRc1t78GZAEa+MuzVC5A5RJS1NDFTS4UnprUEu/NnsN9cyHbGZLUqghO9IQZUSCay62HYQiWd3PxyWAEF45zmA=="],
 
-    "prettier": ["prettier@3.10.1", "", { "bin": { "prettier": "bin/prettier.cjs" } }, "sha512-70vp3ZUYoPlFbF9uiTdXHUUCGEIp7d4+6p+8DYbkm2jP7x/3i/paXVF6dopSI3zd/CEitrZN1rc4i85xWmmXlg=="],
+    "prettier": ["prettier@3.10.3", "", { "bin": { "prettier": "bin/prettier.cjs" } }, "sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA=="],
   }
 }
